@@ -51,6 +51,12 @@ class QdrantIntegrationTests(unittest.TestCase):
         store.client.cache_clear()
         self.assertEqual(store.client().count(self.name, exact=True).count, 4)
 
+    def test_delete_only_named_documents(self):
+        store.upsert_documents([self.document("old"), self.document("keep")])
+        self.assertEqual(store.delete_documents(["old", "missing"]), 2)
+        self.assertEqual({d["external_id"] for d in store.iter_documents()}, {"keep"})
+        self.assertEqual(store.delete_documents([]), 0)
+
     def test_invalid_vectors_and_model_binding(self):
         for vector in ([1.0], [float("nan")] * 1536, [float("inf")] * 1536, [True] * 1536, [0.0] * 1536):
             doc = self.document("invalid")

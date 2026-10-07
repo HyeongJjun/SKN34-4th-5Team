@@ -78,6 +78,14 @@ def upsert_documents(documents):
     return len(points)
 
 
+def delete_documents(ids):
+    """이름을 지정한 문서 id 만 지운다. build_index 가 더는 만들지 않는 id 를 정리할 때만 쓴다."""
+    ids = [point_id(i) for i in ids]
+    if ids:
+        client().delete(ensure_collection(), points_selector=models.PointIdsList(points=ids), wait=True)
+    return len(ids)
+
+
 def metadata_filter(stadium=None, categories=None, flag=None, include_common=True, **equals):
     must = []
     if stadium:

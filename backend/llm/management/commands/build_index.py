@@ -136,6 +136,9 @@ def common_carry_in_texts(common: dict) -> list[tuple[str, str]]:
             for key, value in common.items() if (text := rules_to_sentences({key: value}))]
 
 
+# Qdrant 적재는 upsert 만 해서 예전 doc_id 가 남는다. 이름을 바꾼 id 만 여기 적어 적재 뒤에 지운다.
+RETIRED_DOC_IDS = ("CARRY_IN_COMMON_COMMON",)  # 2026-10-07 항목별 CARRY_IN_COMMON_COMMON_<항목> 으로 분할
+
 COMMON_TOPIC = {  # 공통 반입 항목별 검색 제목 (2026-10-06)
     "bag": "가방 크기·개수 제한", "shopping_bag": "쇼핑백·비닐백·에코백 크기·개수 제한",
     "bulky_items": "부피가 큰 짐과 관람 방해 물품(아이스박스·돗자리·의자·풍선·드론·킥보드·유모차) 제한",
@@ -412,3 +415,6 @@ class Command(BaseCommand):
         self.stdout.write("적재 시작...")
         loaded = self.load(chunks, vecs)
         self.stdout.write(self.style.SUCCESS(f"완료: Qdrant {loaded}건 upsert (PostgreSQL 원본 보존)"))
+        from llm.vector_store import delete_documents
+        retired = [i for i in RETIRED_DOC_IDS if i not in {c["doc_id"] for c in chunks}]
+        self.stdout.write(f"더는 만들지 않는 문서 정리 요청 {delete_documents(retired)}건(없으면 그대로): {retired}")

@@ -135,6 +135,9 @@ class CollectTest(TestCase):
 
 class SearchToolTest(TestCase):
     def setUp(self):
+        mode = patch.dict("os.environ", {"HIGHLIGHT_SEARCH_MODE": ""})  # 로컬 .env 의 실험 모드와 무관하게 PR 방식
+        mode.start()
+        self.addCleanup(mode.stop)
         kia, _ = Team.objects.get_or_create(team_code="KIA", defaults={"id": 990001, "team_name_ko": "KIA 타이거즈"})
         video = HighlightVideo.objects.create(video_id="vid1", title=TITLE, game_date=date(2026, 10, 6), status="analyzed")
         HighlightScene.objects.create(video=video, start_sec=187, inning=3, half="말", batting_team=kia,
@@ -246,3 +249,90 @@ class DailyCrawlerTest(TestCase):
         with patch("crawling.kbo_highlights._setup"), patch.dict("os.environ", {"HIGHLIGHT_AUTO_COLLECT": "1"}), \
                 patch("llm.highlights.collect", side_effect=highlights.HighlightError("YOUTUBE_API_KEY 가 없습니다.")):
             self.assertIsNone(kbo_highlights.main(today=date(2026, 10, 9)))
+
+
+def fake_embed(texts):
+    """홈런·캐치·삼진 단어가 있으면 그 축이 켜지는 3차원 가짜 임베딩."""
+    return [[1.0 if word in text else 0.01 for word in ("홈런", "캐치", "삼진")] for text in texts]
+
+
+class SemanticSearchTest(TestCase):
+    def setUp(self):
+        from qdrant_client import QdrantClient
+        from llm import highlight_vectors
+        self.db = QdrantClient(":memory:")
+        patches = [patch.object(highlight_vectors, "client", return_value=self.db),
+                   patch.object(highlight_vectors, "embed", side_effect=fake_embed),
+                   patch.dict("os.environ", {"HIGHLIGHT_SEARCH_MODE": "text"})]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        kia, _ = Team.objects.get_or_create(team_code="KIA", defaults={"id": 990001, "team_name_ko": "KIA 타이거즈"})
+        self.video = HighlightVideo.objects.create(video_id="vid1", title=TITLE, game_date=date(2026, 10, 6), status="analyzed")
+        HighlightScene.objects.create(video=self.video, start_sec=100, batting_team=kia, event="홈런", rbi=3, description="김도영 역전 홈런")
+        HighlightScene.objects.create(video=self.video, start_sec=200, event="호수비", description="박해민 다이빙 캐치")
+        HighlightScene.objects.create(video=self.video, start_sec=300, event="삼진", description="고우석 삼진")
+        self.tool = create_highlight_tools()[0]
+
+    def test_query_ranks_by_meaning_and_reindex_replaces_points(self):
+        from llm import highlight_vectors
+        self.assertIsNone(highlight_vectors.rank("다이빙 캐치", [1]))  # 색인 전에는 기존 정렬로
+        self.assertEqual(highlight_vectors.index_video(self.video), 3)
+        self.assertEqual(highlight_vectors.index_video(self.video), 3)  # 다시 넣어도 점이 늘지 않는다
+        self.assertEqual(self.db.count("kbo_highlight_scenes").count, 3)
+        found = self.tool.invoke({"query": "다이빙 캐치"})
+        self.assertEqual(([i["start_sec"] for i in found["items"]], found["semantic"]), ([200], True))
+        # 다른 조건(이벤트)은 그대로 걸린 채 그 안에서만 순위를 매긴다
+        homer = self.tool.invoke({"query": "다이빙 캐치", "event": "홈런"})
+        self.assertEqual([i["start_sec"] for i in homer["items"]], [100])
+        self.assertNotIn("semantic", self.tool.invoke({"event": "홈런"}))
+
+    def test_embedding_failure_falls_back_to_normal_order(self):
+        from llm import highlight_vectors
+        highlight_vectors.index_video(self.video)
+        with patch.object(highlight_vectors, "embed", side_effect=highlights.HighlightError("down")):
+            result = self.tool.invoke({"query": "다이빙 캐치"})
+        self.assertEqual((result["semantic"], [i["start_sec"] for i in result["items"]]), (False, [100]))
+
+    def test_scene_text_has_context_for_embedding(self):
+        from llm import highlight_vectors
+        scene = self.video.scenes.get(start_sec=100)
+        self.assertEqual(highlight_vectors.scene_text(scene), "2026-10-06 KIA 홈런: 김도영 역전 홈런")
+
+    def test_scene_mode_ignores_query_like_the_pr_version(self):
+        from llm import highlight_vectors
+        highlight_vectors.index_video(self.video)
+        with patch.dict("os.environ", {"HIGHLIGHT_SEARCH_MODE": ""}):
+            result = self.tool.invoke({"query": "다이빙 캐치"})
+        self.assertEqual(([i["start_sec"] for i in result["items"]], "semantic" in result), ([100], False))
+
+    def test_video_mode_fuses_screen_and_commentary_clips(self):
+        import tempfile
+        from pathlib import Path
+        from llm import highlight_vectors
+        folder = Path(tempfile.mkdtemp())
+        for number, (screen, sound) in enumerate((("홈런", "삼진"), ("캐치", "캐치"), ("삼진", "홈런"))):
+            (folder / f"clip_{number:03d}.mp4").write_text(screen, encoding="utf-8")
+            (folder / f"audio_{number:03d}.mp3").write_text(sound, encoding="utf-8")
+
+        def fake_media(path, kind="video"):
+            return fake_embed([path.read_text(encoding="utf-8")])[0], {"cost": 0.001}
+
+        self.assertEqual(highlight_vectors.index_clips("vid1", folder, first_only=True, report=lambda _: None,
+                                                       _embed_media=fake_media), 0)
+        self.assertFalse(self.db.collection_exists("kbo_highlight_clips"))  # 첫 구간 시험만
+        with patch.dict("os.environ", {"HIGHLIGHT_SEARCH_MODE": "video"}):
+            missing = self.tool.invoke({"query": "다이빙 캐치"})
+            self.assertIn("색인", missing["error"])
+            for kind in ("video", "audio"):
+                highlight_vectors.index_clips("vid1", folder, kind, report=lambda _: None, _embed_media=fake_media)
+            found = self.tool.invoke({"query": "다이빙 캐치"})
+            with patch.dict("os.environ", {"HIGHLIGHT_CLIP_SOURCES": "audio"}):
+                by_sound = self.tool.invoke({"query": "삼진"})
+            with patch.dict("os.environ", {"HIGHLIGHT_CLIP_SOURCES": "video"}):
+                by_screen = self.tool.invoke({"query": "삼진"})
+        item = found["items"][0]
+        self.assertEqual((found["search_mode"], item["clip_start_sec"], item["ranks"], item["url"]),
+                         ("video", 20, {"video": 1, "audio": 1}, "https://www.youtube.com/watch?v=vid1&t=20s"))
+        self.assertNotIn("description", item)  # 장면 내용은 모른다
+        self.assertEqual((by_sound["items"][0]["clip_start_sec"], by_screen["items"][0]["clip_start_sec"]), (0, 40))

@@ -24,6 +24,8 @@ class HighlightInput(ToolInput):
     team_code: str | None = Field(default=None, description="공격 팀 코드(예: KIA, LG, DOOSAN)")
     opponent_team_code: str | None = Field(default=None, description="상대 팀 코드. 'LG전'처럼 상대를 말하면 LG")
     event: str | None = Field(default=None, description="홈런·안타·2루타·3루타·볼넷·삼진·호수비·도루·득점 등. 모르면 비운다")
+    query: str | None = Field(default=None, min_length=2, max_length=80,
+                              description="이름·팀·날짜·이벤트 칸으로 못 담는 장면 묘사(예: 슈퍼캐치, 끝내기, 역전 홈런, 다이빙 캐치)")
     date_from: date | None = None
     date_to: date | None = None
     limit: StrictInt | None = Field(default=None, ge=1, le=10,
@@ -59,16 +61,21 @@ def pitcher_team(name):
 
 
 def create_highlight_tools():
+    from llm import highlight_vectors
     from llm.highlights import watch_url
     from llm.models import HighlightScene, HighlightVideo
 
     def search_highlight_scenes(player_name=None, pitcher_name=None, team_code=None, opponent_team_code=None, event=None,
-                                date_from=None, date_to=None, limit=None):
+                                query=None, date_from=None, date_to=None, limit=None):
         """저장된 KBO 하이라이트 장면을 선수·팀·이벤트·날짜로 찾는다(최신 경기 우선).
 
         투수 칸은 분석 모델이 자주 비우고, 사용자가 기억하는 날짜는 틀리기도 한다. 그래서 결과가 없으면 투수 → 날짜
-        조건 순으로 풀어서 다시 찾고, 푼 조건을 relaxed 에 남겨 답변이 그 사실을 밝히게 한다."""
-        base = HighlightScene.objects.filter(video__status=HighlightVideo.ANALYZED).select_related(
+        조건 순으로 풀어서 다시 찾고, 푼 조건을 relaxed 에 남겨 답변이 그 사실을 밝히게 한다.
+        query 가 있으면 그 조건 안의 장면을 설명 임베딩 유사도 순으로 고른다(색인이 없으면 기존 정렬)."""
+        if highlight_vectors.search_mode() == "video":
+            return search_clips(player_name, pitcher_name, team_code, opponent_team_code, event, query,
+                                date_from, date_to, limit)
+        base =HighlightScene.objects.filter(video__status=HighlightVideo.ANALYZED).select_related(
             "video__home_team", "video__away_team", "batting_team")
         if player_name:
             # 모델이 타자 칸을 비워도 장면 설명에는 이름을 적는 경우가 있다("나승엽이 … 홈런")
@@ -119,7 +126,7 @@ def create_highlight_tools():
                 break
         # "10월 6일 하이라이트"처럼 날짜만 말한 질문은 그날 경기마다 대표 장면 하나씩
         per_game = has_date and "date" not in relaxed and not any(
-            (player_name, pitcher_name, team_code, opponent_team_code, event))
+            (player_name, pitcher_name, team_code, opponent_team_code, event, query))
         if limit is None:  # 날짜를 특정한 질문은 그날 장면(최대 3개), 아니면 가장 최근 장면 하나
             limit = 10 if per_game else 3 if has_date and "date" not in relaxed else 1
         if event:
@@ -127,7 +134,12 @@ def create_highlight_tools():
         else:  # 이벤트를 말하지 않았으면 같은 날 안에서 득점·홈런 같은 주요 장면부터 고른다
             scenes = scenes.annotate(score=importance()).order_by(
                 "-video__game_date", "-score", "-video__published_at", "start_sec")
-        if per_game:
+        semantic = query and highlight_vectors.search_mode() == "text"
+        ranked = highlight_vectors.rank(query, scenes.values_list("pk", flat=True)) if semantic else None
+        if ranked is not None:  # 의미 검색: 같은 조건 안에서 묘사와 가까운 장면 순
+            by_id = scenes.in_bulk(ranked)
+            ordered = [by_id[pk] for pk in ranked if pk in by_id]
+        elif per_game:
             best = {}
             for scene in scenes:
                 best.setdefault(scene.video_id, scene)
@@ -140,7 +152,7 @@ def create_highlight_tools():
             ordered.sort(key=lambda s: abs((s.video.game_date - target).days) if s.video.game_date else 9999)
             limit = 1
         ordered = ordered[:limit]
-        if not event:  # 고른 장면은 경기 흐름대로 보여 준다
+        if not event and ranked is None:  # 고른 장면은 경기 흐름대로 보여 준다(의미 검색은 가까운 순 유지)
             ordered.sort(key=lambda s: (-(s.video.game_date or date.min).toordinal(), s.video_id, s.start_sec))
         items = [{
             "video_id": s.video_id, "title": s.video.title, "game_date": _json(s.video.game_date),
@@ -152,9 +164,41 @@ def create_highlight_tools():
         } for s in ordered]
         analyzed = HighlightVideo.objects.filter(status=HighlightVideo.ANALYZED)
         extra = {"note": "조건을 풀어 찾은 장면이라 공식 기록과 다를 수 있다."} if relaxed else {}
+        if semantic:
+            extra["semantic"] = ranked is not None
         return _result(items, relaxed=relaxed, requested_date=_json(requested_date), analyzed_videos=analyzed.count(),
                        latest_game_date=_json(analyzed.order_by("-game_date").values_list("game_date", flat=True).first()),
                        **extra)
+
+    def search_clips(player_name, pitcher_name, team_code, opponent_team_code, event, query, date_from, date_to, limit):
+        """실험(HIGHLIGHT_SEARCH_MODE=video): 장면표 없이 영상 구간 임베딩만으로 찾는다. 경기·날짜는 영상 메타데이터로 거른다."""
+        videos = HighlightVideo.objects.filter(status=HighlightVideo.ANALYZED).select_related("home_team", "away_team")
+        for code in (team_code, opponent_team_code):
+            if code:
+                code = db_team_code(code)
+                videos = videos.filter(Q(home_team__team_code=code) | Q(away_team__team_code=code))
+        if date_from:
+            videos = videos.filter(game_date__gte=date_from)
+        if date_to:
+            videos = videos.filter(game_date__lte=date_to)
+        by_id = {v.video_id: v for v in videos}
+        text = " ".join(part for part in (player_name, pitcher_name and f"{pitcher_name} 상대", event, query) if part)
+        limit = limit or (3 if date_from or date_to else 1)
+        try:
+            hits = highlight_vectors.search_clips(text or "경기 주요 장면", by_id, k=limit) if by_id else []
+        except Exception as exc:  # noqa: BLE001 - 실험 경로: 실패를 그대로 알린다
+            hits, error = None, f"{type(exc).__name__}: {exc}"
+        else:
+            error = None if hits is not None else "영상 구간 색인(kbo_highlight_clips)이 아직 없다."
+        items = [{
+            "video_id": vid, "title": by_id[vid].title, "game_date": _json(by_id[vid].game_date),
+            "matchup": " vs ".join(t.team_code for t in (by_id[vid].away_team, by_id[vid].home_team) if t),
+            "clip_start_sec": start, "clip_sec": highlight_vectors.CLIP_SEC, "score": score, "ranks": ranks,
+            "url": watch_url(vid, start + 3),  # 구간 시작부터 재생
+        } for vid, start, score, ranks in hits or []]
+        extra = {"error": error} if error else {}
+        return _result(items, search_mode="video", sources=highlight_vectors.clip_sources(), searched_text=text,
+                       note="영상 구간 임베딩 검색 결과라 장면 내용·선수는 확인되지 않았다.", **extra)
 
     specs = (
         (search_highlight_scenes, "search_highlight_scenes",

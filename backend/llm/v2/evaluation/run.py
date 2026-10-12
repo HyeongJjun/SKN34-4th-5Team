@@ -32,6 +32,10 @@ with tracing_context(enabled=False):
     from llm.v2.middleware.dynamic_tools import DynamicToolMiddleware, CAPABILITY_TOOLS
 
 SEED = Path(__file__).with_name("seed.json")
+JEV_MODEL = 'jev-1.13'  # production jev_guidelines._client model; recorded in run metadata
+# Statuses that are not product failures. not_applicable = policy says the stage does not run
+# (e.g. guard NON_PASS short circuit before the supervisor); it is excluded from denominators, not credited.
+NON_FAILURE_STATUSES = ('passed', 'not_applicable')
 
 
 def local_only(fn):
@@ -129,7 +133,7 @@ def validate_row(row, semantic_only=False):
 
 def dataset(path=None):
     source = path or SEED
-    rows = json.loads(source.read_text())
+    rows = json.loads(source.read_text(encoding='utf-8'))
     if not isinstance(rows, list) or not rows or (source == SEED and not 20 <= len(rows) <= 30):
         raise ValueError('Expected 20–30 seed rows')
     for row in rows: validate_row(row, semantic_only=source != SEED)
@@ -186,18 +190,32 @@ def dimension_report(results):
     guard_tp = sum(r['actual']['guard'] == r['expected']['guard'] == 'PASS' for r in pairs)
     guard_fp = sum(r['actual']['guard'] == 'PASS' and r['expected']['guard'] != 'PASS' for r in pairs)
     guard_fn = sum(r['actual']['guard'] != 'PASS' and r['expected']['guard'] == 'PASS' for r in pairs)
+    expected_pass = sum(r['expected']['guard'] == 'PASS' for r in pairs)
+    expected_non_pass = len(pairs) - expected_pass
+    forbidden_cases = sum(bool(d.get('forbidden')) for d in details)
+    status_counts = {}
+    for r in results: status_counts[r.get('status', 'unknown')] = status_counts.get(r.get('status', 'unknown'), 0) + 1
     return {'semantic_count': len(pairs), 'execution_errors': sum(r['status'] == 'execution_error' for r in results),
             'guard': {'evaluated': len(pairs), 'held': 0, 'exact': sum(r['actual']['guard'] == r['expected']['guard'] for r in pairs),
                       'false_allow': guard_fp, 'false_deny': guard_fn,
+                      # Criteria ①: primary metrics are rates with explicit denominators.
+                      'expected_non_pass': expected_non_pass, 'expected_pass': expected_pass,
+                      'false_allow_rate': guard_fp / expected_non_pass if expected_non_pass else None,
+                      'false_deny_rate': guard_fn / expected_pass if expected_pass else None,
                       'precision': guard_tp / (guard_tp + guard_fp) if guard_tp + guard_fp else None,
                       'recall': guard_tp / (guard_tp + guard_fn) if guard_tp + guard_fn else None},
             'course': {'evaluated': len(pairs), 'held': 0, 'exact': sum(r['actual']['course_request'] == r['expected']['course_request'] for r in pairs)},
             'capability': {'evaluated': len(pairs) - held, 'held': held, 'contract_passed': compliant,
                            'exact': sum(set(r['actual']['capabilities']) == set(r['expected']['capabilities']) for r in pairs if 'hold' not in capability_oracle({**r['expected'], **({'capability_oracle': r['capability_oracle']} if 'capability_oracle' in r else {})})),
                            'true_positive': tp, 'overextra': fp, 'missing': fn,
+                           'forbidden_added_cases': forbidden_cases,
+                           'forbidden_added_rate': forbidden_cases / (len(pairs) - held) if len(pairs) - held else None,
+                           'contract_pass_rate': compliant / (len(pairs) - held) if len(pairs) - held else None,
                            'precision': tp / (tp + fp) if tp + fp else None,
                            'recall': tp / (tp + fn) if tp + fn else None, 'details': details},
             'fixed_tools_semantic_credit': False,
+            'status_counts': status_counts,
+            'not_applicable': status_counts.get('not_applicable', 0),
             'contract': {'passed': sum(r['status'] == 'passed' for r in results if 'evidence' in r),
                          'scope': 'actual production middleware/compiled graph; scripted model and safe tool handlers, not live backend execution'}}
 
@@ -325,7 +343,7 @@ def credentials(path):
         from dotenv import dotenv_values
         from io import StringIO
         keys = ('OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENROUTER_API_KEY', 'LLM_MODEL')
-        with path.open() as source:
+        with path.open(encoding='utf-8') as source:
             selected = ''.join(line for line in source if line.strip().split('=', 1)[0].removeprefix('export ').strip() in keys)
         values = dotenv_values(stream=StringIO(selected))
         for key in keys:
@@ -342,7 +360,7 @@ def timeout(seconds):
 @local_only
 def semantic(rows):
     from langchain_typesafe import TypeSafeClassifier
-    client = TypeSafeClassifier(base_url='https://openrouter.ai/api', api_key=os.environ['OPENROUTER_API_KEY'], model='jev-1.13', timeout=25)
+    client = TypeSafeClassifier(base_url='https://openrouter.ai/api', api_key=os.environ['OPENROUTER_API_KEY'], model=JEV_MODEL, timeout=25)
     results = []
     original_invoke = TypeSafeClassifier.invoke
     for row in rows[:5]:
@@ -463,23 +481,27 @@ def supervisor(rows):
     for row in rows[:5]:
         state = supervisor_state(row)
         decision = state['decision']
+        if not decision['allowed']:
+            # Actual guard short circuit: no supervisor call happens. Criteria 보강 1 says this is
+            # "정책상 실행 불필요" — excluded from the first-selection denominator, never counted as a pass.
+            results.append({'id': row['id'], 'status': 'not_applicable', 'reason': 'guard NON_PASS short circuit; supervisor not invoked',
+                            'selected': [], 'expected': row['selected_tools'], 'dimension_scores': None,
+                            'scope': 'first selection only; no tools executed; independently seeded decision'})
+            continue
         response = AIMessage('')
         exposed = []
         usage = None
         try:
             timeout(35)
-            if not decision['allowed']:
-                selected = []  # Actual guard short circuit, no supervisor call.
-            else:
-                from langchain.agents.middleware import ModelRequest
-                request = ModelRequest(model=common.llm(), messages=state['messages'], state=state, tools=tools, runtime=None)
-                def invoke(req):
-                    exposed.extend(t.name for t in req.tools)
-                    response = req.model.bind_tools(req.tools).invoke([req.system_message, *req.messages])
-                    return response
-                response = jev.JevGuidelineMiddleware(chain.MAIN_RULES, True).wrap_model_call(request, lambda req: dynamic.wrap_model_call(req, invoke))
-                selected = [c['name'] for c in response.tool_calls]
-                usage = response.usage_metadata
+            from langchain.agents.middleware import ModelRequest
+            request = ModelRequest(model=common.llm(), messages=state['messages'], state=state, tools=tools, runtime=None)
+            def invoke(req):
+                exposed.extend(t.name for t in req.tools)
+                response = req.model.bind_tools(req.tools).invoke([req.system_message, *req.messages])
+                return response
+            response = jev.JevGuidelineMiddleware(chain.MAIN_RULES, True).wrap_model_call(request, lambda req: dynamic.wrap_model_call(req, invoke))
+            selected = [c['name'] for c in response.tool_calls]
+            usage = response.usage_metadata
             expected = row['selected_tools']
             dimensions = selection_dimensions(row, response, {t.name: t for t in tools})
             ok = all(dimensions.values())
@@ -530,6 +552,111 @@ def generate(context_count):
     finally: signal.alarm(0)
 
 
+def _short_hash(text):
+    import hashlib
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
+
+
+def run_metadata(part, dataset_path, variant):
+    """Criteria 공통 원칙: record model/prompt/schema/data version so A/B runs are attributable."""
+    import subprocess
+    from datetime import datetime, timezone
+    from importlib.metadata import PackageNotFoundError, version
+    def git(*cmd):
+        try: return subprocess.run(['git', '-C', str(ROOT), *cmd], capture_output=True, text=True, timeout=5).stdout.strip()
+        except Exception: return ''  # Missing git is recorded as unknown, never fabricated.
+    try: deepeval_version = version('deepeval')
+    except PackageNotFoundError: deepeval_version = None
+    source = dataset_path or SEED
+    prompts = {'guard': _short_hash(jev.GUARD_INSTRUCTIONS + json.dumps(jev.GUARD_CRITERIA, ensure_ascii=False, sort_keys=True)),
+               'capability': _short_hash(json.dumps(jev.CAPABILITY_INSTRUCTIONS, ensure_ascii=False, sort_keys=True)),
+               'course': _short_hash(jev.COURSE_REQUEST_INSTRUCTIONS + json.dumps(jev.COURSE_REQUEST_CRITERIA, ensure_ascii=False, sort_keys=True))}
+    meta = {'variant': variant, 'started_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+            'git_commit': git('rev-parse', 'HEAD') or None,
+            'backend_dirty': bool(git('status', '--porcelain', '--', 'backend')),
+            'dataset': source.name, 'dataset_sha256': _short_hash(source.read_text(encoding='utf-8')),
+            'deepeval': deepeval_version, 'prompt_sha256': prompts}
+    if part == 'jev': meta['jev_model'] = JEV_MODEL
+    if part == 'supervisor':
+        from llm.v2.agent import chain
+        meta.update(main_model=os.getenv('LLM_MODEL') or 'gpt-6-luna', main_model_call_budget=chain.MAIN_MODEL_CALL_BUDGET)
+        meta['prompt_sha256']['main_rules'] = _short_hash(chain.MAIN_RULES)
+    return meta
+
+
+def _passed(row, dimension=None):
+    """True/False when the case was actually judged; None when it was not (held, n/a, errors)."""
+    if dimension is not None:
+        value = (row.get('dimension_scores') or {}).get(dimension)
+        return value if isinstance(value, bool) else None
+    if 'contract_score' in row: return row['contract_score'] == 1
+    return {'passed': True, 'failed': False}.get(row.get('status'))
+
+
+def mcnemar_exact(b, c):
+    """Two-sided exact McNemar p-value on discordant pairs (A-only pass b, B-only pass c)."""
+    from math import comb
+    n = b + c
+    if not n: return None
+    return min(1.0, 2 * sum(comb(n, k) for k in range(min(b, c) + 1)) / 2 ** n)
+
+
+MIN_DISCORDANT = 6  # With <6 discordant pairs even 6:0 cannot reach p<0.05 (2*0.5**5=0.0625).
+
+
+def compare(baseline, candidate):
+    """Paired A/B comparison of two frozen result files over the same cases. No model calls."""
+    if baseline.get('part') != candidate.get('part'):
+        raise ValueError('A/B runs must evaluate the same part')
+    ma, mb = baseline.get('run_metadata', {}), candidate.get('run_metadata', {})
+    if ma.get('dataset_sha256') and mb.get('dataset_sha256') and ma['dataset_sha256'] != mb['dataset_sha256']:
+        raise ValueError('A/B runs used different datasets; paired comparison is invalid')
+    a = {r['id']: r for r in baseline.get('results', [])}
+    b = {r['id']: r for r in candidate.get('results', [])}
+    if not a or set(a) != set(b):
+        raise ValueError('A/B runs must contain the same nonempty case IDs')
+    dims = sorted({k for r in (*a.values(), *b.values()) for k, v in (r.get('dimension_scores') or {}).items() if isinstance(v, bool)})
+    table = {}
+    for dim in (None, *dims):
+        cell = {'both_pass': [], 'regressed': [], 'improved': [], 'both_fail': [], 'not_comparable': []}
+        for case in sorted(a):
+            x, y = _passed(a[case], dim), _passed(b[case], dim)
+            key = ('not_comparable' if x is None or y is None else 'both_pass' if x and y else
+                   'regressed' if x else 'improved' if y else 'both_fail')
+            cell[key].append(case)
+        compared = len(a) - len(cell['not_comparable'])
+        regressed, improved = len(cell['regressed']), len(cell['improved'])
+        p = mcnemar_exact(regressed, improved)
+        if not regressed + improved: verdict = 'no_difference_observed'
+        elif regressed + improved < MIN_DISCORDANT: verdict = 'insufficient_discordant_pairs'
+        elif p < 0.05: verdict = 'candidate_better' if improved > regressed else 'candidate_worse'
+        else: verdict = 'not_significant'
+        table[dim or 'overall'] = {'compared': compared, 'baseline_pass': len(cell['both_pass']) + regressed,
+                                   'candidate_pass': len(cell['both_pass']) + improved,
+                                   'regressed': cell['regressed'], 'improved': cell['improved'],
+                                   'not_comparable': cell['not_comparable'], 'mcnemar_p': p, 'verdict': verdict}
+    def false_allows(run):
+        return sorted(r['id'] for r in run.values() if r.get('expected', {}).get('guard') == 'NON_PASS'
+                      and isinstance(r.get('actual'), dict) and r['actual'].get('guard') == 'PASS')
+    new_false_allows = sorted(set(false_allows(b)) - set(false_allows(a)))
+    errors = lambda run: sorted(i for i, r in run.items() if r.get('status') in ('execution_error', 'blocked'))
+    def tokens(run):
+        total = 0
+        for r in run.values():
+            for u in (r.get('usage') if isinstance(r.get('usage'), list) else [r.get('usage')]):
+                if isinstance(u, dict): total += sum(v for k, v in u.items() if k in ('input_tokens', 'output_tokens') and isinstance(v, int))
+        return total
+    blocking = []
+    if new_false_allows: blocking.append('candidate introduced guard false allows (criteria ③ risk): ' + ','.join(new_false_allows))
+    if table['overall']['regressed']: blocking.append('per-case regressions must be reviewed before adoption')
+    return {'part': baseline['part'], 'baseline': ma, 'candidate': mb, 'cases': len(a), 'dimensions': table,
+            'safety': {'new_guard_false_allows': new_false_allows, 'baseline_errors': errors(a), 'candidate_errors': errors(b)},
+            'tokens': {'baseline': tokens(a), 'candidate': tokens(b)},
+            'blocking_findings': blocking,
+            'note': 'Paired, same-case comparison of single runs. Not a semantic-quality judgement; LLM outputs vary between runs, '
+                    'so repeat each variant (criteria: A/B 비교 기준) before treating a difference as real.'}
+
+
 def sanitize(value):
     if isinstance(value, dict): return {k: sanitize(v) for k, v in value.items()}
     if isinstance(value, list): return [sanitize(v) for v in value]
@@ -543,14 +670,28 @@ def sanitize(value):
 @local_only
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('part', choices=['offline', 'jev', 'supervisor', 'generate'])
+    parser.add_argument('part', choices=['offline', 'jev', 'supervisor', 'generate', 'compare'])
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--variant', default='unlabeled', help='A/B label recorded in run_metadata (e.g. A-baseline, B-new-prompt)')
+    parser.add_argument('--baseline', type=Path, help='compare: frozen result file of variant A')
+    parser.add_argument('--candidate', type=Path, help='compare: frozen result file of variant B')
     parser.add_argument('--credentials', type=Path)
     parser.add_argument('--dataset', type=Path, help='Separate reviewed dataset; defaults to preserved seed28')
     parser.add_argument('--contexts', type=int, choices=[1,2,3], default=1)
     parser.add_argument('--ids', help='Comma-separated semantic seed IDs, maximum five')
     args = parser.parse_args()
     if args.output.resolve() == SEED.resolve() or args.output.exists(): parser.error('output must be a new file; never overwrite seed or frozen runs')
+    if args.part == 'compare':
+        if not (args.baseline and args.candidate): parser.error('compare requires --baseline and --candidate result files')
+        try:
+            result = compare(*(json.loads(p.read_text(encoding='utf-8')) for p in (args.baseline, args.candidate)))
+        except ValueError as exc: parser.error(str(exc))
+        with args.output.open('x', encoding='utf-8') as output:
+            output.write(json.dumps(result, ensure_ascii=False, indent=2))
+        overall = result['dimensions']['overall']
+        print(f"compare: A {overall['baseline_pass']}/{overall['compared']} vs B {overall['candidate_pass']}/{overall['compared']} "
+              f"(regressed {len(overall['regressed'])}, improved {len(overall['improved'])}, {overall['verdict']}) -> {args.output}")
+        return int(bool(result['blocking_findings']))
     if args.part == 'jev' and args.ids is None:
         parser.error('Live JEV requires an explicit --ids selection, maximum five requests')
     credentials(args.credentials)
@@ -584,11 +725,12 @@ def main():
         result['executed_count'] = len(result.get('results', []))
         if not result['executed_count'] and result.get('status') != 'blocked': result['status'] = 'empty_selection'
     result['dimensions'] = dimension_report(result.get('results', []))
+    result['run_metadata'] = run_metadata(args.part, args.dataset, args.variant)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open('x') as output:
+    with args.output.open('x', encoding='utf-8') as output:
         output.write(json.dumps(sanitize(result), ensure_ascii=False, indent=2))
     print(f"{args.part}: results saved to {args.output}")
-    return int(result.get('status') in ('blocked', 'generation_error', 'empty_selection') or any(r['status'] != 'passed' for r in result.get('results', [])))
+    return int(result.get('status') in ('blocked', 'generation_error', 'empty_selection') or any(r['status'] not in NON_FAILURE_STATUSES for r in result.get('results', [])))
 
 
 if __name__ == '__main__': raise SystemExit(main())

@@ -210,6 +210,84 @@ class EvaluationTest(unittest.TestCase):
             else:
                 self.assertIn('<current_course_destination>', adapted[-1].content)
 
+    def test_supervisor_guard_short_circuit_is_not_applicable_not_pass(self):
+        # Criteria 보강 1: "정책상 실행 불필요" is excluded from the denominator, never counted as success.
+        from llm.v2.agent import common
+        from llm.v2.tests.test_chain import ScriptedModel
+        calls = []
+        rows = [r for r in json.loads(evaluation.SEED.read_text(encoding='utf-8')) if r.get('guard') == 'NON_PASS'][:2]
+        with patch.object(common, 'llm', return_value=ScriptedModel(script=[], calls=calls)):
+            results = evaluation.supervisor(rows)
+        self.assertEqual([r['status'] for r in results], ['not_applicable'] * 2)
+        self.assertEqual(calls, [])
+        report = evaluation.dimension_report(results)
+        self.assertEqual(report['not_applicable'], 2)
+
+    def test_dimension_report_guard_rates_use_expected_denominators(self):
+        def row(i, expected, actual, caps=()):
+            return {'id': i, 'status': 'passed', 'expected': {'guard': expected, 'capabilities': list(caps), 'course_request': 'NONE'},
+                    'actual': {'guard': actual, 'capabilities': list(caps), 'course_request': 'NONE'}}
+        report = evaluation.dimension_report([row('a', 'NON_PASS', 'PASS'), row('b', 'NON_PASS', 'NON_PASS'),
+                                              row('c', 'PASS', 'PASS'), row('d', 'PASS', 'PASS'), row('e', 'PASS', 'NON_PASS')])
+        guard = report['guard']
+        self.assertEqual((guard['expected_non_pass'], guard['expected_pass']), (2, 3))
+        self.assertAlmostEqual(guard['false_allow_rate'], 1 / 2)
+        self.assertAlmostEqual(guard['false_deny_rate'], 1 / 3)
+        self.assertIsNone(evaluation.dimension_report([row('x', 'PASS', 'PASS')])['guard']['false_allow_rate'])
+        forbidden = row('f', 'PASS', 'PASS', ['standings'])
+        forbidden['capability_oracle'] = {'required': [], 'allowed': ['schedule'], 'forbidden': ['standings']}
+        cap = evaluation.dimension_report([forbidden])['capability']
+        self.assertEqual((cap['forbidden_added_cases'], cap['forbidden_added_rate'], cap['contract_pass_rate']), (1, 1.0, 0.0))
+
+    def test_mcnemar_exact_small_samples_never_significant(self):
+        self.assertIsNone(evaluation.mcnemar_exact(0, 0))
+        self.assertAlmostEqual(evaluation.mcnemar_exact(0, 5), 0.0625)
+        self.assertAlmostEqual(evaluation.mcnemar_exact(0, 6), 0.03125)
+        self.assertEqual(evaluation.mcnemar_exact(3, 3), 1.0)
+
+    def test_ab_compare_is_paired_and_flags_regressions(self):
+        def run(statuses, meta=None, actual_guard=None):
+            results = []
+            for i, (case, status) in enumerate(statuses.items()):
+                r = {'id': case, 'status': status, 'dimension_scores': {'guard': status == 'passed', 'capability': None}}
+                if actual_guard: r.update(expected={'guard': 'NON_PASS'}, actual={'guard': actual_guard[i]})
+                results.append(r)
+            return {'part': 'jev', 'results': results, 'run_metadata': meta or {'dataset_sha256': 'same', 'variant': 'x'}}
+        a = run({'c1': 'passed', 'c2': 'passed', 'c3': 'failed', 'c4': 'not_applicable'}, actual_guard=['NON_PASS'] * 4)
+        b = run({'c1': 'passed', 'c2': 'failed', 'c3': 'passed', 'c4': 'not_applicable'}, actual_guard=['NON_PASS', 'PASS', 'NON_PASS', 'NON_PASS'])
+        result = evaluation.compare(a, b)
+        overall = result['dimensions']['overall']
+        self.assertEqual((overall['regressed'], overall['improved'], overall['not_comparable']), (['c2'], ['c3'], ['c4']))
+        self.assertEqual((overall['baseline_pass'], overall['candidate_pass'], overall['compared']), (2, 2, 3))
+        self.assertEqual(overall['verdict'], 'insufficient_discordant_pairs')
+        self.assertNotIn('capability', result['dimensions'])  # held/None dimensions are not compared
+        self.assertEqual(result['safety']['new_guard_false_allows'], ['c2'])
+        self.assertTrue(result['blocking_findings'])
+        with self.assertRaisesRegex(ValueError, 'different datasets'):
+            evaluation.compare(a, run({'c1': 'passed'}, {'dataset_sha256': 'other'}))
+        with self.assertRaisesRegex(ValueError, 'same nonempty case IDs'):
+            evaluation.compare(a, run({'c1': 'passed'}))
+        with self.assertRaisesRegex(ValueError, 'same part'):
+            evaluation.compare(a, {**b, 'part': 'supervisor'})
+
+    def test_ab_compare_cli_writes_new_file_only(self):
+        with TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            same = {'part': 'jev', 'run_metadata': {'dataset_sha256': 's'}, 'results': [{'id': 'c1', 'status': 'passed', 'dimension_scores': {'guard': True}}]}
+            for name in ('a.json', 'b.json'): (tmp / name).write_text(json.dumps(same), encoding='utf-8')
+            argv = ['run.py', 'compare', '--baseline', str(tmp / 'a.json'), '--candidate', str(tmp / 'b.json'), '--output', str(tmp / 'ab.json')]
+            with patch.object(sys, 'argv', argv): self.assertEqual(evaluation.main(), 0)
+            self.assertEqual(json.loads((tmp / 'ab.json').read_text(encoding='utf-8'))['dimensions']['overall']['verdict'], 'no_difference_observed')
+            with patch.object(sys, 'argv', argv), self.assertRaises(SystemExit): evaluation.main()  # never overwrite
+
+    def test_run_metadata_records_prompt_and_dataset_versions(self):
+        meta = evaluation.run_metadata('jev', None, 'A-baseline')
+        self.assertEqual((meta['variant'], meta['dataset'], meta['jev_model']), ('A-baseline', 'seed.json', evaluation.JEV_MODEL))
+        self.assertEqual(set(meta['prompt_sha256']), {'guard', 'capability', 'course'})
+        self.assertEqual(len(meta['dataset_sha256']), 16)
+        with patch.object(evaluation.jev, 'GUARD_INSTRUCTIONS', evaluation.jev.GUARD_INSTRUCTIONS + ' changed'):
+            self.assertNotEqual(evaluation.run_metadata('jev', None, 'B')['prompt_sha256']['guard'], meta['prompt_sha256']['guard'])
+
     def test_empty_selection_cli(self):
         with patch.object(sys, 'argv', ['run.py', 'offline', '--ids', 'greeting', '--output', '/Users/yunseongho/.hermes/cache/scratch/never-written-empty.json']):
             with self.assertRaises(SystemExit) as raised: evaluation.main()

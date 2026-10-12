@@ -29,6 +29,10 @@ Evidence: `$HOME/.hermes/cache/scratch/jev-expanded-ctx-95fe1d70b0a4/report.md`.
 Actual five-request JEV smoke: guard **5/5**, course **5/5**, capability exact **2/5**, micro precision **0.625**, recall **1.0**, three extras and zero missing capabilities. Extras were `web_research` for schedule/weather and `nearby_places` for a course edit. Labels were not loosened. This smoke includes four dev IDs and one heldout ID; it is not a full heldout score. Remaining: independent label review; supervisor-first-selection oracles; actual grounded-clarification/full-loop, delegation, schedule-freshness and final-answer datasets/evidence. Existing scripted tests only verify contracts for those dimensions, not live answer quality. No RAG, telemetry, upload, production edits, installs, DB mutation, commit/push/PR/deploy.
 
 
+## A/B comparison (2026-10-12)
+
+`run.py --variant <name>` records `run_metadata` (commit, dirty flag, dataset hash, model, prompt hashes, DeepEval version) in every result. `run.py compare --baseline a.json --candidate b.json --output ab.json` pairs two frozen runs of the same part/dataset/case IDs without model calls, reports per-dimension regressed/improved IDs, exact McNemar p and a verdict (`insufficient_discordant_pairs` below 6 discordant pairs), and exits 1 on regressions or new guard false allows. Supervisor rows whose seeded guard is NON_PASS are `not_applicable` (no supervisor call), not passes. Decision rules: EVALUATION_CRITERIA.md “A/B 비교 기준”.
+
 Standalone evaluation additions only: production prompts, middleware and normal requirements are unchanged. `seed.json` contains **28 hand-authored implementation-reviewed seeds**, not Synthesizer output: 15 semantic cases and 13 deterministic contract checks. Independent reviewer sign-off is still required before treating the labels as a release benchmark. `Golden` / `EvaluationDataset` are built locally; nothing is pushed to Confident AI. Exact guard/capability/course labels use a custom DeepEval metric with no semantic judge.
 
 ## Reproduce from repository root

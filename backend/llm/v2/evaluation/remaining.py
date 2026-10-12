@@ -109,7 +109,7 @@ def load():
     rows = []
     evidence_ids = set()
     for group in GROUPS:
-        data = json.loads((HERE / f'{group}.json').read_text())
+        data = json.loads((HERE / f'{group}.json').read_text(encoding='utf-8'))
         obj(data, {'schema_version', 'group', 'cases'})
         if type(data['schema_version']) is not int or data['schema_version'] != 1 or data['group'] != group: raise ValueError('Unknown schema/group')
         if not isinstance(data['cases'], list) or len(data['cases']) < 12: raise ValueError('Expected at least twelve cases')
@@ -138,7 +138,7 @@ def load():
             elif 'decision' in row: raise ValueError('Unexpected decision')
             rows.append({**row, 'group': group})
     if len({r['id'] for r in rows}) != len(rows) or len({r['input'] for r in rows}) != len(rows): raise ValueError('Duplicate IDs/inputs')
-    manifest = json.loads((HERE / 'remaining_manifest.json').read_text())
+    manifest = json.loads((HERE / 'remaining_manifest.json').read_text(encoding='utf-8'))
     obj(manifest, {'schema_version', 'split_basis', 'dev', 'heldout'})
     if type(manifest['schema_version']) is not int or manifest['schema_version'] != 1: raise ValueError('Unknown manifest schema')
     text(manifest['split_basis'])
@@ -273,7 +273,7 @@ def main():
     elif args.command == 'supervisor-input': result = supervisor_rows(rows)
     else:
         if args.actual is None: parser.error('score requires --actual; no scripted quality replay')
-        outputs = json.loads(args.actual.read_text())
+        outputs = json.loads(args.actual.read_text(encoding='utf-8'))
         obj(outputs, {r['id'] for r in rows})
         results = []
         for row in rows:
@@ -292,7 +292,7 @@ def main():
             results.append({'dimension_scores': dimensions, 'id': row['id'], 'split': 'dev' if row['id'] in manifest['dev'] else 'heldout', 'contract_score': score, 'reason': metric.reason, 'semantic_correctness': 'not_measured'})
         result = {'scope': 'supplied structured outputs only, not production/live quality', 'results': results}
     if args.output:
-        with args.output.open('x') as target: target.write(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
+        with args.output.open('x', encoding='utf-8') as target: target.write(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     else: print(json.dumps(result, ensure_ascii=False, indent=2))
     return int(args.command == 'score' and any(r['contract_score'] != 1 for r in result['results']))
 

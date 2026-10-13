@@ -40,6 +40,13 @@ class ChatEvalTest(SimpleTestCase):
         _, fails = self.run_case({"turns": ["q"], "must": [["23초"]], "tools_any": ["get_weather"]}, FakeGraph("18초", ["search_kbo_documents"]))
         self.assertEqual(fails, ["필수 누락: 23초", "필요 도구 미호출: get_weather"])
 
+    def test_result_chars_limits_or_keeps_full_tool_results(self):
+        graph = FakeGraph("답", ["search_kbo_documents"])
+        turn, _ = chat_eval.run_turn(graph, [], "q", 2)
+        self.assertEqual(turn["tool_results"][0]["content"], "문서")
+        turn, _ = chat_eval.run_turn(FakeGraph("답", ["search_kbo_documents"]), [], "q", 0)
+        self.assertEqual(turn["tool_results"][0]["content"], "문서 내용")
+
     def test_clarify_refuse_url_and_video_rules(self):
         _, fails = self.run_case({"turns": ["q"], "expect": "clarify"}, FakeGraph("어느 구장인가요?", ["get_stadium"]))
         self.assertEqual(fails, ["되묻기 전에 조회함: get_stadium"])

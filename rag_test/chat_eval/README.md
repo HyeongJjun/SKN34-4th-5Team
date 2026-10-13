@@ -55,8 +55,25 @@ type rag_test\chat_eval\questions_1013.jsonl | docker compose exec -T backend py
 
 같은 문항 파일을 설정만 바꿔 `--label`을 달리해서 실행한 뒤, 두 결과 파일의 문항별 통과·실패를 비교한다. 예: `.env`의 `RAG_SEARCH_MODE=vector`와 `rerank`.
 
+## 실제 답변 충실도 (Ragas)
+
+#82 `export_ragas`는 검색 + 단일 생성만 평가한다. 실제 챗봇 최종 답변이 그 턴의 도구 결과에 근거하는지는 chat_eval 결과를 변환해 같은 `eval_ragas.py`로 잰다.
+
+```bat
+:: 1) 정답 문장(reference)이 있는 골든 문항을 도구 결과 전체 저장으로 실행
+type backend\llm\v2\evaluation\golden\golden_rule.jsonl backend\llm\v2\evaluation\golden\golden_venue.jsonl | docker compose exec -T backend python manage.py chat_eval --questions - --label rag-1 --result-chars 0 --ids r05,r07,...
+:: 2) 변환 + 3) 채점 (Ragas 전용 Python 3.12 컨테이너)
+docker run --rm -v "%cd%":/w -w /w python:3.12-slim sh -c "... python -I rag_test/chat_eval/to_ragas.py --run backend/artifacts/chat_eval/rag-1_<시각>.jsonl --golden backend/llm/v2/evaluation/golden/golden_rule.jsonl --golden backend/llm/v2/evaluation/golden/golden_venue.jsonl --output backend/artifacts/rag_eval/rag-1-ragas.jsonl && python -I backend/llm/v2/evaluation/eval_ragas.py --input backend/artifacts/rag_eval/rag-1-ragas.jsonl --limit 50 --output backend/artifacts/rag_eval/rag-1-scores.json"
+```
+
+- 정답 문장은 골든셋에서 가져온다. 문항 id가 골든 id이거나 `src`가 `golden r16` 형식이어야 한다.
+- 근거 문맥은 그 턴의 도구 결과다. 전문 에이전트 요약(`ask_*`), 선택 UI, 실패한 도구 결과는 뺀다.
+- `--result-chars 0`(도구 결과 전체 저장)으로 실행한 결과만 변환한다. 잘린 문맥으로 재면 근거가 있어도 실패로 잡힌다.
+- 도구 결과 하나가 문맥 하나라 검색 결과 여러 문서가 한 문맥에 묶인다. `context_precision`은 참고만 한다.
+- 테스트: `python -I rag_test/chat_eval/test_to_ragas.py`
+
 ## 한계
 
-- 규칙 채점은 키워드·도구·형식만 본다. 의미 정확성과 답변 충실도(답변 주장이 검색 문서에 있는지)는 결과 파일의 `tool_results`와 `answer`로 별도 평가한다(DeepEval Faithfulness 예정).
+- 규칙 채점은 키워드·도구·형식만 본다. 의미 정확성은 사람이 보고, 답변 충실도는 위 Ragas 변환으로 잰다.
 - 앞 턴은 질문과 최종 답만 대화 기록으로 넘긴다. 실제 서비스처럼 도구 메시지까지 넘기지는 않는다.
 - LLM 출력은 실행마다 달라질 수 있다. 차이를 판단하려면 같은 문항을 2~3회 실행한다.

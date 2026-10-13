@@ -5,6 +5,7 @@ r"""로컬 챗봇 일괄 평가 — 크롬에서 한 문항씩 치는 대신 실
     ... --ids rule1,hl1        일부만
     ... --category 규정        카테고리만
 결과: /app/artifacts/chat_eval/<label>_<시각>.jsonl (문항별 원본: 도구 호출·도구 결과 앞부분·답변·영상 카드·토큰)
+      답변 충실도(Ragas)를 잴 때는 --result-chars 0 으로 도구 결과 전체를 저장한다(rag_test/chat_eval/to_ragas.py).
       + 콘솔 표(문항별 통과/실패와 실패 사유). 같은 문항 파일로 --label 을 바꿔 돌리면 A/B 비교가 된다.
 
 문항 형식 (jsonl 한 줄):
@@ -33,8 +34,10 @@ def norm(text):
     return re.sub(r"\s+", "", text or "").lower()
 
 
-def run_turn(graph, history, question):
-    """그래프 1턴 실행. 메인·하위 에이전트의 도구 호출과 결과(앞부분), 최종 답, 영상 카드, 판정을 모은다."""
+def run_turn(graph, history, question, result_chars=3000):
+    """그래프 1턴 실행. 메인·하위 에이전트의 도구 호출과 결과, 최종 답, 영상 카드, 판정을 모은다.
+
+    도구 결과는 앞 result_chars 자만 저장한다. 0 이면 전체를 저장한다(충실도 평가의 근거 문맥)."""
     from langchain_core.callbacks import get_usage_metadata_callback
     from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
     from llm.v2.agent.chat_ui import highlight_videos
@@ -56,7 +59,7 @@ def run_turn(graph, history, question):
                         answer = str(message.text)
                     elif isinstance(message, ToolMessage):
                         results.append({"name": message.name, "status": message.status, "depth": len(ns),
-                                        "content": str(message.content)[:3000]})
+                                        "content": str(message.content)[:result_chars or None]})
                     if not ns:
                         main_messages.append(message)
     return {"question": question, "answer": answer, "tool_calls": calls, "tool_results": results,
@@ -120,6 +123,7 @@ class Command(BaseCommand):
         parser.add_argument("--ids", default="", help="쉼표로 구분한 문항 id만")
         parser.add_argument("--category", default="", help="이 카테고리만")
         parser.add_argument("--limit", type=int, default=0)
+        parser.add_argument("--result-chars", type=int, default=3000, help="도구 결과 저장 글자 수, 0 이면 전체(충실도 평가용)")
 
     def handle(self, *args, **o):
         import os
@@ -141,7 +145,7 @@ class Command(BaseCommand):
         OUT.mkdir(parents=True, exist_ok=True)
         path = OUT / f"{o['label']}_{datetime.now():%m%d_%H%M%S}.jsonl"
         meta = {"label": o["label"], "llm_model": os.getenv("LLM_MODEL") or "gpt-6-luna",
-                "rag_search_mode": os.getenv("RAG_SEARCH_MODE") or "rerank", "started": datetime.now().isoformat(timespec="seconds")}
+                "rag_search_mode": os.getenv("RAG_SEARCH_MODE") or "rerank", "result_chars": o["result_chars"], "started": datetime.now().isoformat(timespec="seconds")}
         passed = 0
         with path.open("x", encoding="utf-8") as out:
             out.write(json.dumps({"meta": meta}, ensure_ascii=False) + "\n")
@@ -150,7 +154,7 @@ class Command(BaseCommand):
                 history, record = [], {"id": case["id"], "category": case.get("category"), "case": case}
                 try:
                     for question in turns:
-                        turn, added = run_turn(graph, history, question)
+                        turn, added = run_turn(graph, history, question, o["result_chars"])
                         history += added
                     record["turn"] = turn
                     record["fails"] = grade(case, turn)

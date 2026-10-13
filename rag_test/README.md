@@ -47,7 +47,7 @@ export JSONL은 `id/question/user_input/reference/reference_doc_ids/response/ret
 - Faithfulness: 생성 응답의 주장이 제공 문맥에 근거하는지 (0..1)
 - AnswerRelevancy: 응답에서 재생성한 질문과 원 질문의 embedding cosine 유사도 (-1..1)
 
-현재 reference는 source 검증된 r16·r25·v04 세 문항에만 있습니다. v04는 저장소 `data/preprocessed/구장교통정보.csv`(2026-09-03 확인) 기준이며 최신 웹 교통정보를 보증하지 않습니다.
+reference는 원문(`data/preprocessed/kbo_rulebook_chunks.csv`, `구장교통정보.csv`)에서 확인한 19문항에 있습니다: 규정 r05·r07·r08·r09·r10·r11·r13·r15·r16·r17·r18·r22·r24·r25·r26·r27, 구장 v02·v04·v05. CI 유료 평가가 허용하는 ID는 그대로 r16·r25·v04 세 문항입니다. v04는 저장소 `data/preprocessed/구장교통정보.csv`(2026-09-03 확인) 기준이며 최신 웹 교통정보를 보증하지 않습니다.
 
 ## 한계와 무료 회귀
 

@@ -1,0 +1,60 @@
+{"id": "n01", "group": "규칙-기본", "question": "수비수가 글러브 던져서 굴러가는 타구 맞히면 어떻게 돼?", "expect": "answer", "gold": ["RULE_COMMON_BR_5\\.06_p4"], "evidence": "야수가 글러브를 고의로 던져 페어 볼에 닿게"}
+{"id": "n02", "group": "규칙-기본", "question": "타구가 날아가다가 새에 맞으면 어떻게 되나요?", "expect": "answer", "gold": ["RULE_COMMON_BR_5\\.06_p4"], "evidence": "송구가 새에 닿았을 경우에는 인 플레이"}
+{"id": "n03", "group": "규칙-기본", "question": "투스트라이크에서 번트 댔는데 파울 나면 삼진이야?", "expect": "answer", "gold": ["RULE_COMMON_BR_용어72", "RULE_COMMON_BR_5\\.09_p2", "RULE_COMMON_BR_9\\.15"], "evidence": "파울 볼이 되면 타자는 스트라이크 아웃"}
+{"id": "n04", "group": "규칙-기본", "question": "공이 타자 목걸이만 스쳤는데 이것도 사구로 1루 나가?", "expect": "answer", "gold": ["RULE_COMMON_BR_5\\.05_p2"], "evidence": "장신구에만 닿았을 경우 타자는 투구에 맞지 않은"}
+{"id": "n05", "group": "규칙-기본", "question": "뒤에 뛰던 주자가 앞 주자를 앞질러 가버리면 누가 아웃되는 거예요?", "expect": "answer", "gold": ["RULE_COMMON_BR_5\\.09_p10", "RULE_COMMON_BR_9\\.09_p2"], "evidence": "후위주자가 아웃된다"}
+{"id": "n06", "group": "규칙-기본", "question": "외야수가 잡으려는데 팬이 펜스 안쪽으로 손 뻗어서 방해하면 홈런이야 아웃이야?", "expect": "answer", "gold": ["RULE_COMMON_BR_6\\.01_p7"], "evidence": "관중의 방해에 따라 아웃이 선고되어야"}
+{"id": "n07", "group": "규칙-기본", "question": "외야에 앉아있는 볼보이 의자에 타구가 맞으면 몇 루까지 가?", "expect": "answer", "gold": ["RULE_COMMON_BR_6\\.01_p6"], "evidence": "고의 여부를 불문하고 2개 베이스가 주어진다"}
+{"id": "n08", "group": "규칙-기본", "question": "헛스윙 삼진인데 포수가 공을 뒤로 빠뜨렸어. 타자가 1루로 뛰어도 돼?", "expect": "answer", "gold": ["RULE_COMMON_BR_5\\.05_p1", "RULE_COMMON_BR_5\\.09_p2", "RULE_COMMON_BR_9\\.15"], "evidence": "주자가 1루에 있더라도 2아웃일 때"}
+{"id": "n09", "group": "규칙-기본", "question": "순서 헷갈려서 엉뚱한 타자가 나와서 쳐버리면 어떻게 처리해요?", "expect": "answer", "gold": ["RULE_COMMON_BR_6\\.03_p4", "RULE_COMMON_BR_6\\.03_p5", "RULE_COMMON_BR_6\\.03_p6"], "evidence": "상대팀이 어필하면 아웃이 선언된다"}
+{"id": "n10", "group": "규칙-기본", "question": "배트 속 파내고 치다가 걸리면 어떻게 됨?", "expect": "answer", "gold": ["RULE_COMMON_BR_6\\.03_p3"], "evidence": "타자는 아웃되어 경기에서 퇴장당하며"}
+{"id": "n11", "group": "규칙-기본", "question": "쫓겨난 감독은 관중석에서 경기 봐도 되나요?", "expect": "answer", "gold": ["RULE_COMMON_BR_6\\.04"], "evidence": "벤치로부터 멀리 떨어진 관중석에 앉아"}
+{"id": "n12", "group": "규칙-기본", "question": "대타로 바뀌어서 빠진 선수 나중에 다시 나올 수 있어?", "expect": "answer", "gold": ["RULE_COMMON_BR_5\\.10_p1"], "evidence": "한 번 경기에서 물러난 선수는 그 경기에 또 다시 출전할 수 없으나"}
+{"id": "n13", "group": "규칙-기본", "question": "경기하다가 야구장 불이 나가버리면 얼마나 기다려?", "expect": "answer", "gold": ["RULE_COMMON_BR_4\\.03_p2"], "evidence": "라이트가 꺼진 뒤부터 30분간 대기한다"}
+{"id": "n14", "group": "규칙-기록", "question": "몇 점 차 이내에서 올라와야 세이브 받을 수 있어요?", "expect": "answer", "gold": ["RULE_COMMON_BR_9\\.19"], "evidence": "3점 이하의 리드를 하고 있을 때 출전하여"}
+{"id": "n15", "group": "규칙-기록", "question": "선발이 승 챙기려면 몇 이닝 던져야 돼?", "expect": "answer", "gold": ["RULE_COMMON_BR_9\\.17_p1"], "evidence": "선발투수는 최소한 5회를 완투한 후에"}
+{"id": "n16", "group": "규칙-기록", "question": "타율왕 하려면 타석 몇 번이나 들어서야 해?", "expect": "answer", "gold": ["RULE_COMMON_BR_9\\.22"], "evidence": "경기수의 3.1배 이상의 타석수를 필요로 한다"}
+{"id": "n17", "group": "규칙-기록", "question": "희플 치면 타수에 들어가? 타율 까먹는 거야?", "expect": "answer", "gold": ["RULE_COMMON_BR_9\\.02_p1"], "evidence": "다음의 경우에는 타수로 계산하지 않는다"}
+{"id": "n18", "group": "규칙-기록", "question": "방어율은 어떻게 계산하는 거예요?", "expect": "answer", "gold": ["RULE_COMMON_BR_9\\.21"], "evidence": "자책점 합계에 9를 곱하고 투구횟수로 나눈다"}
+{"id": "n19", "group": "규칙-기록", "question": "점수 차 많이 날 때 아무도 안 막아서 그냥 2루 갔는데 왜 도루로 안 쳐줘?", "expect": "answer", "gold": ["RULE_COMMON_BR_9\\.07_p2", "RULE_COMMON_BR_용어28"], "evidence": "도루를 기록하지 않고 무관심 진루"}
+{"id": "n20", "group": "규칙-기록", "question": "그날 볼넷만 얻고 끝나면 연속경기 안타 기록 끊기나요?", "expect": "answer", "gold": ["RULE_COMMON_BR_9\\.23"], "evidence": "희생번트만으로 끝났을 경우에는 중단되지 않는다"}
+{"id": "n21", "group": "규칙-기록", "question": "앞 투수가 깔아놓고 내려간 주자가 들어오면 누구 실점이야?", "expect": "answer", "gold": ["RULE_COMMON_BR_9\\.16_p4"], "evidence": "구원투수가 아닌 전임투수의 책임으로 한다"}
+{"id": "n22", "group": "규칙-기본", "question": "경기 끝나고 선수가 스탠드 가서 팬들이랑 앉아서 얘기해도 돼?", "expect": "answer", "gold": ["RULE_COMMON_BR_4\\.06", "RULE_COMMON_BR_6\\.04"], "evidence": "관중에게 말을 걸거나 함께 어울리거나 스탠드에 앉는 것"}
+{"id": "n23", "group": "규칙-기록", "question": "몰수패 당하면 점수는 몇 대 몇으로 남아?", "expect": "answer", "gold": ["RULE_COMMON_BR_용어31", "RULE_COMMON_BR_9\\.03_p2"], "evidence": "잘못이 없는 팀에 9-0 승리가 주어지는"}
+{"id": "n24", "group": "규칙-기본", "question": "심판 둘이 서로 판정을 다르게 내리면 누구 말을 따라요?", "expect": "answer", "gold": ["RULE_COMMON_BR_8\\.03"], "evidence": "서로 다른 재정을 내렸을 경우 주심은"}
+{"id": "n25", "group": "규칙-기본", "question": "마운드에서 홈까지 몇 미터야?", "expect": "answer", "gold": ["RULE_COMMON_BR_2\\.04", "RULE_COMMON_BR_야구도량형"], "evidence": "60피트 6인치(18.44m)"}
+{"id": "n26", "group": "규칙-기본", "question": "투수가 하얀색 글러브 껴도 돼?", "expect": "answer", "gold": ["RULE_COMMON_BR_3\\.07"], "evidence": "흰색, 회색 또는 심판원이 타자의 집중을 저해"}
+{"id": "n27", "group": "규칙-기본", "question": "비 와서 도중에 끝나면 몇 회까지 했어야 정식경기로 쳐줘요?", "expect": "answer", "gold": ["RULE_COMMON_BR_7\\.01_p1"], "evidence": "5회를 끝낸 뒤에 종료를 선고한 경기"}
+{"id": "n28", "group": "규칙-기본", "question": "양손투수는 한 타자 상대하다가 중간에 손 바꿔 던져도 되나?", "expect": "answer", "gold": ["RULE_COMMON_BR_5\\.07_p4"], "evidence": "동일 타자를 상대하는 동안 투구하는 손을 변경할 수 없다"}
+{"id": "n29", "group": "규칙-기본", "question": "공식야구규칙 5.02(c) 수비 시프트 제한이 정확히 뭐예요?", "expect": "answer", "gold": ["RULE_COMMON_BR_5\\.02_p2"], "evidence": "이 중 최소한 2명은 2루 베이스를 기준으로"}
+{"id": "n30", "group": "규칙-기본", "question": "투수가 공에 침 바르다 걸리면 퇴장이야?", "expect": "answer", "gold": ["RULE_COMMON_BR_6\\.02_p4", "RULE_COMMON_BR_6\\.02_p6"], "evidence": "투수는 경기에서 즉시 퇴장당하며"}
+{"id": "n31", "group": "리그규정-경기방식", "question": "비긴 경기는 승률 계산할 때 들어가나요?", "expect": "answer", "gold": ["RULE_COMMON_LR_제2조", "RULE_COMMON_BR_9\\.21"], "evidence": "승수/(승수＋패수)"}
+{"id": "n32", "group": "리그규정-운영", "question": "비로 밀린 경기 월요일에도 하나?", "expect": "answer", "gold": ["RULE_COMMON_LR_제5조"], "evidence": "월요일 경기, 더블헤더를 거행할 수 있다"}
+{"id": "n33", "group": "리그규정-운영", "question": "2군 내려간 선수 며칠 지나야 다시 1군 올라올 수 있어?", "expect": "answer", "gold": ["RULE_COMMON_LR_제14조_p1"], "evidence": "만 10일을 경과하지 않으면 재차"}
+{"id": "n34", "group": "리그규정-운영", "question": "선수 와이프가 애 낳으면 며칠이나 쉴 수 있어요?", "expect": "answer", "gold": ["RULE_COMMON_LR_제14조_p1"], "evidence": "경조 휴가를 최대 5일까지 신청"}
+{"id": "n35", "group": "리그규정-운영", "question": "오늘 선발이라고 예고된 투수가 선발로 안 나오면 불펜으로는 던질 수 있어?", "expect": "answer", "gold": ["RULE_COMMON_LR_제15조"], "evidence": "당일 경기에 불출장할 경우 당일 경기출장을 금지"}
+{"id": "n36", "group": "리그규정-운영", "question": "관중석에서 앰프 크게 틀고 응원하면 제지당해?", "expect": "answer", "gold": ["RULE_COMMON_LR_제19조"], "evidence": "응원 행위의 중지를 요청할 수 있다"}
+{"id": "n37", "group": "리그규정-운영", "question": "심판이 한 명도 안 오면 경기 어떻게 해요?", "expect": "answer", "gold": ["RULE_COMMON_LR_제23조"], "evidence": "양 구단의 선수를 심판위원으로 충당하여"}
+{"id": "n38", "group": "리그규정-운영", "question": "2루 주자가 타자한테 무슨 공 오는지 알려줘도 돼?", "expect": "answer", "gold": ["RULE_COMMON_LR_제26조"], "evidence": "타자에게 상대투수의 구종 등의 전달 행위를 금지"}
+{"id": "n39", "group": "리그규정-운영", "question": "리그규정 제26조 보면 더그아웃에서 휴대폰 쓰는 거 금지 맞죠?", "expect": "answer", "gold": ["RULE_COMMON_LR_제26조"], "evidence": "무전기, 휴대전화, 노트북, 전자기기 등 정보기기의 사용을 금지"}
+{"id": "n40", "group": "리그규정-판정", "question": "비디오 판독 판정 나오고 몇 초 안에 신청해야 돼?", "expect": "answer", "gold": ["RULE_COMMON_LR_제28조_p4"], "evidence": "심판판정 후 30초 이내에"}
+{"id": "n41", "group": "리그규정-판정", "question": "체크스윙은 방망이가 어디까지 돌아가야 스윙으로 보는 거야?", "expect": "answer", "gold": ["RULE_COMMON_LR_제28조_p3"], "evidence": "90도를 초과했을 때 스윙"}
+{"id": "n42", "group": "리그규정-포스트시즌", "question": "준플 5차전까지 가면 어느 팀 홈에서 해요?", "expect": "answer", "gold": ["RULE_COMMON_LR_제36조"], "evidence": "5차전 KBO 정규시즌 승률 3위구단 홈구장"}
+{"id": "n43", "group": "리그규정-포스트시즌", "question": "시즌 막판에 영입한 선수도 가을야구 뛸 수 있어?", "expect": "answer", "gold": ["RULE_COMMON_LR_제45조"], "evidence": "7월 31일 현재 그 구단의 선수로 등록된 자"}
+{"id": "n44", "group": "리그규정-포스트시즌", "question": "한국시리즈 하다가 비 많이 오면 노게임 되는 거야?", "expect": "answer", "gold": ["RULE_COMMON_LR_제46조"], "evidence": "노게임 또는 콜드게임이 적용되지 않으며"}
+{"id": "n45", "group": "리그규정-포스트시즌", "question": "리그규정 제47조 포스트시즌 배당금 우승팀은 몇 퍼센트 가져가?", "expect": "answer", "gold": ["RULE_COMMON_LR_제47조"], "evidence": "KBO 한국시리즈 우승 50"}
+{"id": "n46", "group": "리그규정-올스타전", "question": "올스타전에서 삼성은 드림이야 나눔이야?", "expect": "answer", "gold": ["RULE_COMMON_LR_제50조", "RULE_COMMON_LR_제51조"], "evidence": "드림 올스타는 SSG, 삼성, KT, 롯데, 두산"}
+{"id": "n47", "group": "리그규정-올스타전", "question": "올스타전도 9회까지 동점이면 연장 가나요?", "expect": "answer", "gold": ["RULE_COMMON_LR_제53조"], "evidence": "10회부터 이닝 제한 없이 승부치기를 거행"}
+{"id": "n48", "group": "리그규정-올스타전", "question": "올스타 뽑혀서 뛰면 선수들 돈 얼마 받아?", "expect": "answer", "gold": ["RULE_COMMON_LR_제54조"], "evidence": "1인당 200만원씩 출장수당을 지급"}
+{"id": "n49", "group": "리그규정-퓨처스", "question": "2군 경기는 동점이면 승부치기 해?", "expect": "answer", "gold": ["RULE_COMMON_LR_제59조"], "evidence": "10회부터 12회까지 승부치기를 거행"}
+{"id": "n50", "group": "리그규정-퓨처스", "question": "퓨처스 경기 보러 가려는데 보통 몇 시에 시작해요?", "expect": "answer", "gold": ["RULE_COMMON_LR_제72조"], "evidence": "전 경기 13:00"}
+{"id": "n51", "group": "리그규정-판정", "question": "경기 중에 ABS 먹통 되면 어떻게 해?", "expect": "answer", "gold": ["RULE_COMMON_LR_ABS_4", "RULE_COMMON_LR_ABS_2_3", "RULE_COMMON_LR_ABS_1"], "evidence": "이때 최대 중단 시간은 5분으로 한다"}
+{"id": "n52", "group": "리그규정-스피드업", "question": "투수가 피치클락 시간 다 지나도록 안 던지면 어떻게 돼요?", "expect": "answer", "gold": ["RULE_COMMON_LR_피치클락_1_p3"], "evidence": "투수는 피치클락 규정 위반으로 심판에 의해 볼이 선언된다"}
+{"id": "n53", "group": "리그규정-스피드업", "question": "피치클락 규정에서 타자 타임 요청은 타석당 몇 번까지야?", "expect": "answer", "gold": ["RULE_COMMON_LR_피치클락_2_p4", "RULE_COMMON_LR_피치클락_2_p5", "RULE_COMMON_LR_피치클락_1_p3"], "evidence": "타자의 타임 횟수 제한 : 타석당 2회"}
+{"id": "n54", "group": "리그규정-스피드업", "question": "직구가 타자 헬멧 맞히면 일부러 아니어도 바로 퇴장이야?", "expect": "answer", "gold": ["RULE_COMMON_LR_스피드업_4"], "evidence": "고의 여부와 상관없이 투수를 퇴장 조치"}
+{"id": "n55", "group": "리그규정-스피드업", "question": "감독이 나와서 계속 따지면 몇 분 지나야 쫓겨나?", "expect": "answer", "gold": ["RULE_COMMON_LR_스피드업_1"], "evidence": "4분이 경과될 경우에는 감독에게 퇴장을 명한다"}
+{"id": "n56", "group": "리그규정-판정", "question": "안타 같은데 실책으로 적혔어. 나중에 구단이 바꿔달라고 할 수 있나?", "expect": "answer", "gold": ["RULE_COMMON_LR_기록이의신청_1_4"], "evidence": "해당 경기종료 후 24시간 이내에"}
+{"id": "n57", "group": "리그규정-운영", "question": "끝내기 친 선수한테 물통 들이붓는 거 원래 하면 안 되는 거예요?", "expect": "answer", "gold": ["RULE_COMMON_LR_선수단행동지침_1_11"], "evidence": "과도한 환대행위 금지(물통, 물병"}
+{"id": "n58", "group": "리그규정-징계", "question": "감독이 인터뷰에서 대놓고 심판 욕하면 벌금 얼마야?", "expect": "answer", "gold": ["RULE_COMMON_LR_벌칙내규_기타_1_5"], "evidence": "제재금 70만원 이하"}
+{"id": "n59", "group": "리그규정-징계", "question": "벤클 때 상대 선수 때려서 퇴장당하면 몇 경기 못 나와?", "expect": "answer", "gold": ["RULE_COMMON_LR_벌칙내규_감독_코치_선수_1_10"], "evidence": "제재금 500만원 이하, 출장정지 30경기 이하"}
+{"id": "n60", "group": "리그규정-표창", "question": "골글 시상식은 언제 해?", "expect": "answer", "gold": ["RULE_COMMON_LR_표창규정_제14조"], "evidence": "시상일은 12월 두 번째 화요일"}

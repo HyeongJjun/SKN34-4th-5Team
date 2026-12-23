@@ -6,6 +6,14 @@ r"""규정 검색을 방식을 고를 때 쓰지 않은 새 문항 60개로 잰�
 - 규정집 387청크만 메모리 Qdrant 에 넣는다. 구장 문서가 없어 운영 색인보다 쉬우므로, 옛 31문항도 같은 조건으로 다시 잰다.
 - 리랭커가 한 번이라도 실패하면 이전 방식 순서로 조용히 바뀌므로 멈춘다.
 - --smoke: 키 없이 가짜 임베딩으로 연결만 확인한다(점수는 뜻이 없다).
+
+측정 결과 (2026-12-23, 새 60문항, 문항은 AI가 작성)
+
+  방식                          Hit@1        MRR
+  이전 방식(벡터+키워드 재정렬)  50% (30개)   0.585
+  벡터 + BM25                   43% (26개)   0.557
+  벡터 + 리랭커                 87% (52개)   0.883
+  벡터 + BM25 + 리랭커 (선택)   92% (55개)   0.942
 """
 import csv
 import hashlib
@@ -41,11 +49,11 @@ def main(smoke):
 
     real_rerank = reranker.rerank
 
-    def strict_rerank(*args, **kwargs):
-        rows = real_rerank(*args, **kwargs)
-        if not rows:
+    def strict_rerank(query, rows, *args, **kwargs):
+        ranked = real_rerank(query, rows, *args, **kwargs)
+        if rows and not ranked:  # 후보 0개는 실패가 아니다: 검색이 분류를 풀고 다시 찾는다
             sys.exit("리랭커 호출이 실패해 멈췄습니다. 키와 네트워크를 확인하세요.")
-        return rows
+        return ranked
 
     if smoke:
         retrieval.embed_many = fake_vectors

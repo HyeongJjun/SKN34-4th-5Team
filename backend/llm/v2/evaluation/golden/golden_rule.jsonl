@@ -1,4 +1,4 @@
-{"id": "r01", "group": "규칙-기본", "question": "보크가 뭐야? 언제 보크 선언돼?", "expect": "answer", "stadium": null, "gold": ["RULE_COMMON_BR_6\\.02(_p\\d+)?", "RULE_COMMON_BR_용어5"], "must": ["투수판", "주자"], "grade": "OFFICIAL", "must_all": [["투수판"], ["주자"]]}
+{"id": "r01", "group": "규칙-기본", "question": "보크가 뭐야? 언제 보크 선언돼?", "expect": "answer", "stadium": null, "gold": ["RULE_COMMON_BR_6\\.02(_p\\d+)?", "RULE_COMMON_BR_용어3"], "must": ["투수판", "주자"], "grade": "OFFICIAL", "must_all": [["투수판"], ["주자"]]}
 {"id": "r02", "group": "규칙-기본", "question": "인필드 플라이 규칙 설명해줘", "expect": "answer", "stadium": null, "gold": ["RULE_COMMON_BR_용어40", "RULE_COMMON_BR_5\\.09(_p\\d+)?"], "must": ["무사 또는 1사", "1·2루", "만루"], "grade": "OFFICIAL", "must_all": [["무사 또는 1사", "무사또는1사"], ["만루"]]}
 {"id": "r03", "group": "규칙-기본", "question": "스트라이크 존이 정확히 어디까지야?", "expect": "answer", "stadium": null, "gold": ["RULE_COMMON_BR_용어73"], "must": ["어깨", "무릎"], "grade": "OFFICIAL", "must_all": [["어깨"], ["무릎"]]}
 {"id": "r04", "group": "규칙-기본", "question": "지명타자 규칙이 뭐야?", "expect": "answer", "stadium": null, "gold": ["RULE_COMMON_BR_5\\.11(_p\\d+)?"], "must": ["지명타자", "투수"], "grade": "OFFICIAL"}

@@ -28,6 +28,7 @@ ask_course가 조건 미확인으로 생성을 보류하면 그 결과를 그대
 같은 구장을 두 팀이 홈으로 쓰는 경우(잠실: LG·두산) 팀을 정하지 않은 티켓 가격 질문은 팀을 되묻지 말고 두 팀 가격을 함께 안내한다. 여러 요청이 섞여 있으면 질문이 필요한 부분과 별개로 답할 수 있는 부분(예: 근처 식당)은 같은 턴에 처리한다.
 구장 주변 맛집·카페 후보는 ask_travel_research에 맡긴다. 기존 근거로 확인되지 않은 후기·메뉴·분위기 조건은 미확인으로 반환한다. 이미 정해진 공개 URL의 원문 확인만 ask_web_research에 맡기며 새 출처 검색·추가 리서치는 하지 않는다. 첨부 URL은 시스템이 메인 그래프의 jev_read_body를 먼저 실행해 관찰 원문과 출처별 읽기 상태를 제공한다. 첨부 원문을 읽기 위해 웹 전문 에이전트를 호출하지 않는다. 첨부 원문이 KBO·야구 직관과 무관하면 요약·정리하지 않고 서비스 범위를 짧게 안내한다. 별도 사용자 요청도 기존 도구 또는 정해진 페이지 읽기만 지원한다. 실패하면 읽었다고 말하지 않는다. 후보별 사실·출처 URL·미확인 조건을 받아 메인이 최종 추천하고 출처를 인용한다. 단순 장소 목록은 search_places(method=category, category=FD6/CE7)로 찾는다.
 질문의 구장이 모호하고 답변에 꼭 필요하면 아래 확인 질문 규칙을 따른다. 인사·감사·잡담에는 도구 없이 짧게 답한다.
+야구 규칙·기록 계산법·리그 운영 규정·올스타·시상·선수 권리와 보상 질문은 기억으로 답하지 않고 먼저 search_kbo_documents 로 규정을 찾는다. 이런 질문에 모른다고 답하기 전에도 반드시 한 번은 찾는다.
 고정 도구로 안 되는 집계만 get_baseball_schema → execute_baseball_select 순서로 조회한다.
 하이라이트 영상·장면 요청은 ask_highlight 하나에 맡긴다. 영상은 화면 카드로 나가므로 답변에 URL을 쓰지 않는다.
 경기 전후 코스·하루 일정 조율은 하위 에이전트에게 하위 작업을 구체적으로 맡긴다.
@@ -74,7 +75,7 @@ def build_graph(model, tools_by_name):
     from ..middleware.attachment_context import jev_read_body
     tools = [*(tools_by_name[n] for n in TOOLS), *sub_agents.build(model, tools_by_name), present_planning_questions, jev_read_body]
     return build_agent(model, tools, MAIN_RULES, CAPABILITY_TOOLS, budget=MAIN_MODEL_CALL_BUDGET, run_jev=True,
-                       fixed_tools=(*sub_agents.SPECIALISTS, present_planning_questions.name))
+                       fixed_tools=(*sub_agents.SPECIALISTS, present_planning_questions.name, "search_kbo_documents"))
 
 
 V2_PLAN_COURSE_DESCRIPTION = "직관 코스 생성·장소 교체/추가/삭제·순서/체류시간 변경·장소 고정/해제·직전 수정 취소·대화 조건과 제외 장소 기억/해제를 처리한다. 방문 완료·출발 지연·경기 종료 지연·산책의 실내 교체도 처리한다. 완료한 장소와 수정하지 않은 장소는 유지하고 남은 이동시간·시간표·지도·카드를 함께 갱신한다."
